@@ -18,21 +18,25 @@ class NERTagger:
 
 
 class NERProcessor:
-    def __init__(self, tokenizer, ner_tagger=None, use_ner=True):
+    def __init__(self, tokenizer, ner_tagger=None, use_ner=True, entity_cache=None):
         self.tokenizer = tokenizer
         self.ner_tagger = ner_tagger
         self.use_ner = use_ner
+        # text -> entities. The tagger is deterministic, so each text is tagged once instead of once per epoch.
+        self.entity_cache = entity_cache if entity_cache is not None else {}
 
     def extract_head_tokens(self, text):
         if not self.use_ner:
             return []
-        entities = self.ner_tagger.extract_named_entities(text)
-        return entities 
+        if text not in self.entity_cache:
+            self.entity_cache[text] = self.ner_tagger.extract_named_entities(text)
+        return self.entity_cache[text]
 
     def tokenize_and_encode(self, text):
         head_tokens = self.extract_head_tokens(text)
         tokens = self.tokenizer.tokenize(text)
-        encoding = self.tokenizer(text, truncation=True, padding="max_length", max_length=512)
+        # no padding here: the collate function pads each batch to its longest sequence
+        encoding = self.tokenizer(text, truncation=True, max_length=512)
         token_ids = encoding["input_ids"]
         attention_mask = encoding["attention_mask"]
 
